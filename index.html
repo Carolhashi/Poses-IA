@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reconhecimento de Pose - Questionário</title>
+
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #0d1b2a, #1b263b, #415a77);
+            color: #e0eaff;
+            font-family: Arial, Helvetica, sans-serif;
+            text-align: center;
+        }
+
+        h1 {
+            color: #a8dadc;
+            margin-bottom: 10px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: auto;
+            background: rgba(255, 255, 255, 0.07);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.3);
+            backdrop-filter: blur(6px);
+        }
+
+        #canvas {
+            border-radius: 10px;
+            margin-top: 10px;
+            border: 2px solid #778da9;
+        }
+
+        #label-container div {
+            margin: 5px;
+            padding: 8px;
+            background: rgba(168, 218, 220, 0.2);
+            border-radius: 8px;
+        }
+
+        .question-box {
+            background: rgba(168, 218, 220, 0.15);
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            font-size: 18px;
+        }
+
+        .timer {
+            font-size: 24px;
+            font-weight: bold;
+            margin-top: 10px;
+            color: #f1faee;
+        }
+
+        #form-respostas {
+            display: none;
+            margin-top: 25px;
+            background: rgba(255, 255, 255, 0.12);
+            padding: 20px;
+            border-radius: 15px;
+        }
+
+        input[type="text"] {
+            width: 90%;
+            padding: 10px;
+            margin: 8px 0;
+            border: none;
+            border-radius: 6px;
+        }
+
+        button {
+            padding: 12px 25px;
+            background: #1d3557;
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background: #457b9d;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Reconhecimento de Pose – Questionário Automático</h1>
+
+<div class="container">
+    <p>Responda às perguntas realizando a pose correspondente (Sim / Não / etc.).</p>
+    <button type="button" onclick="init()">Iniciar</button>
+
+    <div class="question-box" id="question-box"></div>
+    <div class="timer" id="timer"></div>
+
+    <canvas id="canvas"></canvas>
+    <div id="label-container"></div>
+
+    <div id="form-respostas">
+        <h2>Respostas registradas</h2>
+
+        <label>Pergunta 1: Você gosta dos cursos do Senai Automobilística?</label>
+        <input type="text" id="r1"><br>
+
+        <label>Pergunta 2: Você é entusiasta de IA?</label>
+        <input type="text" id="r2"><br>
+
+        <label>Pergunta 3: Você está gostando do curso de programação em IA generativa?</label>
+        <input type="text" id="r3"><br>
+
+        <label>Pergunta 4: Os professores do Senai Automobilística são bons?</label>
+        <input type="text" id="r4"><br>
+
+        <label>Pergunta 5: Você indicaria os cursos do Senai Automobilística?</label>
+        <input type="text" id="r5"><br>
+
+        <button onclick="alert('Respostas enviadas!')">Enviar</button>
+    </div>
+</div>
+
+<!-- Scripts do TensorFlow -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/pose@0.8/dist/teachablemachine-pose.min.js"></script>
+
+<script>
+    const URL = "./my_model/";
+    let model, webcam, ctx, labelContainer, maxPredictions;
+
+    const perguntas = [
+        "1. Você gosta dos cursos do Senai Automobilística?",
+        "2. Você é entusiasta de IA?",
+        "3. Você está gostando do curso de programação em IA generativa?",
+        "4. Os professores do Senai Automobilística são bons?",
+        "5. Você indicaria os cursos do Senai Automobilística?"
+    ];
+
+    let respostas = ["", "", "", "", ""];
+    let perguntaAtual = 0;
+    let tempo = 5;
+    let timerInterval;
+
+    async function init() {
+        document.getElementById("question-box").innerHTML = perguntas[0];
+        iniciarTimer();
+
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        model = await tmPose.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        const size = 200;
+        const flip = true;
+        webcam = new tmPose.Webcam(size, size, flip);
+        await webcam.setup();
+        await webcam.play();
+        window.requestAnimationFrame(loop);
+
+        const canvas = document.getElementById("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        ctx = canvas.getContext("2d");
+
+        labelContainer = document.getElementById("label-container");
+        labelContainer.innerHTML = "";
+        for (let i = 0; i < maxPredictions; i++) {
+            labelContainer.appendChild(document.createElement("div"));
+        }
+    }
+
+    function iniciarTimer() {
+        tempo = 5;
+        document.getElementById("timer").innerHTML = "Tempo: " + tempo;
+
+        timerInterval = setInterval(() => {
+            tempo--;
+            document.getElementById("timer").innerHTML = "Tempo: " + tempo;
+
+            if (tempo <= 0) {
+                registrarResposta();
+            }
+        }, 1000);
+    }
+
+    function registrarResposta() {
+        clearInterval(timerInterval);
+
+        let maior = "";
+        let maiorValor = 0;
+
+        for (let i = 0; i < maxPredictions; i++) {
+            let prob = predictionsCache[i].probability;
+            if (prob > maiorValor) {
+                maiorValor = prob;
+                maior = predictionsCache[i].className;
+            }
+        }
+
+        respostas[perguntaAtual] = maior;
+
+        perguntaAtual++;
+
+        if (perguntaAtual < perguntas.length) {
+            document.getElementById("question-box").innerHTML = perguntas[perguntaAtual];
+            iniciarTimer();
+        } else {
+            finalizarQuestionario();
+        }
+    }
+
+    function finalizarQuestionario() {
+        document.getElementById("question-box").innerHTML = "Questionário concluído!";
+        document.getElementById("timer").innerHTML = "";
+
+        document.getElementById("form-respostas").style.display = "block";
+
+        document.getElementById("r1").value = respostas[0];
+        document.getElementById("r2").value = respostas[1];
+        document.getElementById("r3").value = respostas[2];
+        document.getElementById("r4").value = respostas[3];
+        document.getElementById("r5").value = respostas[4];
+    }
+
+    let predictionsCache = [];
+
+    async function loop(timestamp) {
+        webcam.update();
+        await predict();
+        window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+        const { pose, posenetOutput } = await model.estimatePose(webcam.canvas);
+        const prediction = await model.predict(posenetOutput);
+        predictionsCache = prediction;
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const classPrediction =
+                prediction[i].className + ": " + prediction[i].probability.toFixed(2);
+            labelContainer.childNodes[i].innerHTML = classPrediction;
+        }
+
+        drawPose(pose);
+    }
+
+    function drawPose(pose) {
+        if (webcam.canvas) {
+            ctx.drawImage(webcam.canvas, 0, 0);
+            if (pose) {
+                const minPartConfidence = 0.5;
+                tmPose.drawKeypoints(pose.keypoints, minPartConfidence, ctx);
+                tmPose.drawSkeleton(pose.keypoints, minPartConfidence, ctx);
+            }
+        }
+    }
+</script>
+
+</body>
+</html>
+
+</body>
+</html>
